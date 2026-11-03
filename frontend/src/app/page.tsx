@@ -117,10 +117,6 @@ export default function DashboardPage() {
                 {formatMoney(data.total_balance)}
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-sidebar-foreground/55">
-                <span>
-                  Baseline {formatMoney(data.total_opening_balance, { decimals: false })}
-                </span>
-                <span className="size-1 rounded-full bg-sidebar-foreground/30" />
                 <span>{data.accounts.length} accounts</span>
                 <span className="size-1 rounded-full bg-sidebar-foreground/30" />
                 <span>Projected {formatMoney(data.projected_balance, { decimals: false })}</span>
@@ -289,9 +285,6 @@ export default function DashboardPage() {
                           style={{ width: `${width}%` }}
                         />
                       </div>
-                      <p className="mt-1 text-[10px] text-muted-foreground">
-                        Baseline {formatMoney(account.opening_balance, { decimals: false })}
-                      </p>
                     </div>
                   );
                 })}
