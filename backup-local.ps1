@@ -9,10 +9,13 @@
     format. Only the public schema is included so the dump can be restored into
     a normal PostgreSQL install.
 
-    This creates local .dump files. The in-app Settings -> System -> Supabase
-    backup button is the separate operation that restores the main database into
-    Supabase. The newest 30 dumps are kept by default. The password is passed
-    through the PGPASSWORD environment variable, not on the command line.
+    This creates local .dump files named postgres-public-*.dump. The in-app
+    Settings -> System -> Supabase backup button is the separate operation that
+    restores the main database into Supabase and writes supabase-public-*.dump.
+    The two prefixes are kept apart so one backup job can never delete or be
+    mistaken for the other. The newest 30 local dumps are kept by default. The
+    password is passed through the PGPASSWORD environment variable, not on the
+    command line.
 
 .EXAMPLE
     .\backup-local.ps1
@@ -69,6 +72,26 @@ function Get-EnvValue {
 }
 
 function Find-PgDump {
+    param([string]$EnvFile)
+
+    # PG_BIN may be set in the shell or in the same .env file used by the
+    # backend. Check it before PATH and the standard install folders.
+    $pgBin = $env:PG_BIN
+    if (-not $pgBin -and $EnvFile) {
+        try {
+            $pgBin = Get-EnvValue -Path $EnvFile -Name 'PG_BIN'
+        }
+        catch {
+            $pgBin = $null
+        }
+    }
+    if ($pgBin) {
+        $candidate = Join-Path $pgBin 'pg_dump.exe'
+        if (Test-Path -LiteralPath $candidate) {
+            return $candidate
+        }
+    }
+
     $command = Get-Command pg_dump.exe -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($command) {
         return $command.Source
@@ -114,7 +137,7 @@ if ([string]::IsNullOrWhiteSpace($database)) {
 }
 $port = if ($uri.Port -gt 0) { $uri.Port } else { 5432 }
 
-$pgDump = Find-PgDump
+$pgDump = Find-PgDump -EnvFile $EnvFile
 New-Item -ItemType Directory -Force -Path $BackupDirectory | Out-Null
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $backupFile = Join-Path $BackupDirectory "postgres-public-$timestamp.dump"
@@ -147,8 +170,30 @@ finally {
 $info = Get-Item -LiteralPath $backupFile
 Write-Host "Backup created: $($info.FullName) ($([math]::Round($info.Length / 1KB, 1)) KB)"
 
+# Older app versions named Supabase backups postgres-public-*.dump. Never
+# prune the dump that backup-state.json currently points at, even if it still
+# uses that legacy prefix.
+$stateBackup = $null
+$stateFile = Join-Path $BackupDirectory 'backup-state.json'
+if (Test-Path -LiteralPath $stateFile) {
+    try {
+        $state = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
+        if ($state.backup_file) {
+            $stateBackup = [string]$state.backup_file
+        }
+    }
+    catch {
+        Write-Warning "Could not read $stateFile; the latest recorded backup will not be protected from pruning."
+    }
+}
+
+# Only local postgres-public-* dumps belong to this script. Supabase dumps use
+# supabase-public-* and are pruned by the in-app backup instead.
 $oldBackups = Get-ChildItem -LiteralPath $BackupDirectory -File |
-    Where-Object { $_.Name -match '^(postgres|supabase)-public-.*\.dump$' } |
+    Where-Object {
+        $_.Name -match '^postgres-public-.*\.dump$' -and
+        $_.Name -ne $stateBackup
+    } |
     Sort-Object LastWriteTime -Descending |
     Select-Object -Skip $Keep
 

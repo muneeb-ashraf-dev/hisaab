@@ -10,7 +10,7 @@ authentication and backup instructions.
 uv sync
 uv run alembic upgrade head
 uv run python -m app.seed
-uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
 - OpenAPI: <http://127.0.0.1:8000/docs>
@@ -40,12 +40,15 @@ password `postgres123`.
 migrations and seed against it.
 
 Set `BACKUP_DATABASE_URL` to the Supabase Session Pooler URL to enable
-Settings -> **System** -> **Supabase backup**. That button writes a public-schema
-dump to `../backups/` and restores it into Supabase with `pg_restore`. The main
-local database is not changed. It needs `pg_dump` and `pg_restore` on `PATH`, in a
-standard PostgreSQL install folder, or in `PG_BIN`. The status endpoint compares
-the newest dump with the newest local audit log, which drives the global backup
-reminder. `BACKUP_KEEP` controls retention (default 30).
+Settings -> **System** -> **Supabase backup**. That button writes a
+`supabase-public-*.dump` to `../backups/` and restores it into Supabase with
+`pg_restore`. The main local database is not changed. It needs `pg_dump` and
+`pg_restore` in `PG_BIN`, on `PATH`, or in a standard PostgreSQL install folder.
+The status endpoint reads `backup-state.json` (the last successful restore for
+the current source and target) and compares its `covered_through` value with the
+newest local audit log, which drives the global backup reminder. Local file
+backups use the separate `postgres-public-*.dump` prefix and are not used for
+status. `BACKUP_KEEP` controls Supabase dump retention (default 30).
 
 For an independent installation (for example a family member who should not share
 data), use a separate local `personal_finance` database and, if desired, a

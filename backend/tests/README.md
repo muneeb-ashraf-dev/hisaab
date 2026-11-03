@@ -45,7 +45,7 @@ uv run ruff check tests
 `pyproject.toml` sets `addopts = "-q --disable-warnings"`. Use
 `uv run pytest -o addopts="" -q -ra` when you want the pass/skip summary line.
 
-Current result: **73 passed, 1 skipped**.
+Current result: **97 passed, 1 skipped**.
 
 ## Fixture lifecycle
 
@@ -95,6 +95,7 @@ budget test.
 | `test_import_export.py` | CSV preview/commit, duplicate detection, validation errors, CSV exports |
 | `test_api_contract.py` | Health/readiness, CRUD contracts, conflicts, auth, error envelopes, pagination meta |
 | `test_dashboard.py` | KPIs, cashflow series, category slices, recent transactions, budgets, date filters |
+| `test_backup.py` | Backup status, target validation, state/source/target matching, local-vs-Supabase dump separation |
 
 ## Behaviour notes and known issues
 

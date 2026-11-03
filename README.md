@@ -170,8 +170,13 @@ installed, Windows users can start the app by double-clicking:
 - `start-backend.bat` — starts only the FastAPI server.
 - `start-frontend.bat` — starts only the Next.js app; it runs `npm install` on the
   first launch if `node_modules` is missing.
+- `stop-app.bat` — stops the processes listening on the app's frontend and
+  backend ports (3000 and 8000).
 
 Keep the `.bat` files in the project root next to `backend/` and `frontend/`.
+The launchers resolve both folders relative to their own location, so moving
+the project does not require changing a hard-coded path. `start-app.bat` waits
+for the API and web app to respond before opening the browser.
 The configured PostgreSQL database must already be running and reachable.
 
 ### Useful commands
@@ -234,7 +239,9 @@ directly) when you want to refresh the off-site copy.
 Each independent copy (for example a family member's PC) should use its own local
 `personal_finance` database and, if desired, its own Supabase backup project or
 no Supabase target at all. Point `DATABASE_URL` at that local database and set a
-separate `BACKUP_DATABASE_URL`; no code changes are needed.
+separate `BACKUP_DATABASE_URL`; no code changes are needed. Do not point two
+installs at the same Supabase backup target: each **Back up now** replaces that
+project's `public` schema, so the last run wins.
 
 Do not run two app instances as live writers against the same database. If you
 need to recover, restore a dump into the local database instead of turning
@@ -248,9 +255,9 @@ Supabase into a second writer.
 | --- | --- | --- | --- |
 | `DATABASE_URL` | backend | `postgres@127.0.0.1:5432/personal_finance` | Main local PostgreSQL connection URL used for all reads and writes. |
 | `BACKUP_DATABASE_URL` | backend | unset | Supabase Session Pooler URL. The **Back up now** button dumps the main database and restores it here. |
-| `PG_BIN` | backend | auto-detect | Optional folder containing `pg_dump` and `pg_restore` (for example `C:\Program Files\PostgreSQL\18\bin`). |
-| `BACKUP_DIR` | backend | `<repo>/backups` | Where backups write dumps and `backup-state.json`. |
-| `BACKUP_KEEP` | backend | `30` | Number of newest dumps to retain. |
+| `PG_BIN` | backend + local script | auto-detect | Optional folder containing `pg_dump` and `pg_restore` (for example `C:\Program Files\PostgreSQL\18\bin`). |
+| `BACKUP_DIR` | backend | `<repo>/backups` | Where the in-app Supabase backup writes dumps and `backup-state.json`. |
+| `BACKUP_KEEP` | backend | `30` | Number of newest **Supabase** dumps to retain. `backup-local.ps1` has its own `-Keep` value. |
 | `TEST_DATABASE_URL` | backend | — | Optional override for tests. `tests/conftest.py` hard-sets the test DB for safety. |
 | `APP_ENV` | backend | `development` | `development`, `test` or `production`. |
 | `API_AUTH_TOKEN` | backend + frontend | unset | When set, every `/api/v1` request requires `Authorization: Bearer <token>`. The frontend attaches it server-side. Leave blank for trusted local use. |
@@ -442,7 +449,7 @@ uv run ruff check .
 Requirements: PostgreSQL reachable at `127.0.0.1:5432`, role `postgres`, database
 `personal_finance_test`. Do not run two test sessions concurrently.
 
-Current result: **88 passed, 1 skipped** (the skipped test documents the missing
+Current result: **97 passed, 1 skipped** (the skipped test documents the missing
 transfer funds check). Behaviour notes are in `backend/tests/README.md`.
 
 Coverage includes baseline reconciliation and report exclusion, transaction
@@ -488,20 +495,25 @@ client-side through the proxy.
 
 There are two independent recovery paths:
 
-1. **Local file backup** - the main local database is dumped to a dated `.dump`
-   file under `backups/`. This is the fastest recovery path.
-2. **Supabase off-site backup** - the main local database is dumped and restored
-   into Supabase. Use this when you want a copy that survives loss of the PC.
+1. **Local file backup** - the main local database is dumped to a dated
+   `postgres-public-*.dump` file under `backups/`. This is the fastest recovery
+   path.
+2. **Supabase off-site backup** - the main local database is dumped to a dated
+   `supabase-public-*.dump` file and restored into Supabase. Use this when you
+   want a copy that survives loss of the PC.
 
 Both are point-in-time snapshots. Writes made after the latest backup are not
-recovered or merged automatically.
+recovered or merged automatically. The two backup paths write different filenames
+and keep separate retention histories; a local file backup is never treated as a
+completed Supabase backup.
 
 ### Local file backup script
 
 `pg_dump` needs the native URL, not the SQLAlchemy `+psycopg` URL. The repository
 includes `backup-local.ps1`, which reads `DATABASE_URL` from `backend/.env`,
-writes a public-schema dump under `backups/`, and keeps the newest 30 dumps.
-Schedule it daily with Task Scheduler if desired:
+writes a `postgres-public-*.dump` public-schema dump under `backups/`, and keeps
+the newest 30 local dumps. It does not prune Supabase dumps. Schedule it daily
+with Task Scheduler if desired:
 
 ```text
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\path\to\PRJ-9-EXPENSE_TRACKER\backup-local.ps1"
@@ -527,16 +539,23 @@ local source, the Supabase target, the latest backup time and the latest data
 change. **Back up now**:
 
 1. Runs `pg_dump --schema=public` against the main local `DATABASE_URL`.
-2. Writes a dated dump under `backups/`.
+2. Writes a dated `supabase-public-*.dump` under `backups/`.
 3. Restores it into `BACKUP_DATABASE_URL` with `--clean --if-exists
    --single-transaction` and verifies row counts.
-4. Stores `backups/backup-state.json` so the app knows what was covered.
+4. Stores `backups/backup-state.json` so the app knows which dump was restored,
+   into which target, and how far the audit log was covered.
+
+The status card and reminder read `backup-state.json`, not the newest file in
+`backups/`. This matters because a local `postgres-public-*.dump` can be newer
+than the last Supabase restore without proving that Supabase is current.
 
 The main local database is not changed by this operation. Supabase's `public`
 schema is replaced with the local snapshot; do not edit data in Supabase and
-expect it to be merged back. Each PC needs `pg_dump`/`pg_restore` available. The
-backend searches `PATH`, the standard Windows PostgreSQL folders, then `PG_BIN`
-if set.
+expect it to be merged back. Use a **dedicated Supabase project** for this app:
+the restore drops and recreates the `public` schema, and extra objects in that
+schema can make the drop fail. Each PC needs `pg_dump`/`pg_restore` available. The
+backend checks `PG_BIN` first, then `PATH`, then the standard Windows PostgreSQL
+folders.
 
 After any successful create/update/delete/import, the frontend dispatches a
 data-changed event. The global banner also polls every 30 seconds and on window
@@ -635,7 +654,17 @@ make the app slow or unavailable. For the backup button, set
 `?sslmode=require`. The backend needs `postgresql+psycopg://`; `psql`, `pg_dump`
 and `pg_restore` need the native `postgresql://` form. If the button fails, check
 that the password is in `PGPASSWORD` and that the URL does not contain
-`+psycopg`.
+`+psycopg`. Use a dedicated Supabase project: the restore drops and recreates its
+`public` schema, and extra objects there can make the restore fail. If the card
+says the backup is stale after you restored Supabase
+manually, run **Back up now** once so `backups/backup-state.json` records the
+restore; a dump file alone is not treated as a verified Supabase backup.
+
+**Supabase restore fails with `unrecognized configuration parameter`.**  
+The dump is produced by the local PostgreSQL client tools. A local PostgreSQL 18
+`pg_dump` emits settings such as `transaction_timeout`, which PostgreSQL 16 or
+older rejects. Use a Supabase project on PostgreSQL 17 or newer, or align the
+local PostgreSQL major version with the target.
 
 **`uv` is not recognized.**  
 Install it from <https://docs.astral.sh/uv/> and ensure `~/.local/bin` is on

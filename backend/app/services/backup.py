@@ -23,8 +23,12 @@ from app.schemas.system import BackupResult, BackupStatus
 logger = logging.getLogger("personal_finance.backup")
 
 BACKUP_LOCK = threading.Lock()
-DUMP_PREFIX = "postgres-public-"
-DUMP_GLOBS = (f"{DUMP_PREFIX}*.dump", "supabase-public-*.dump")
+# In-app backups are named for their target. Local file backups created by
+# backup-local.ps1 keep the separate "postgres-public-" prefix; the two must
+# never share a prefix, otherwise a local dump can be mistaken for a completed
+# Supabase restore and each retention job can delete the other job's files.
+SUPABASE_DUMP_PREFIX = "supabase-public-"
+SUPABASE_DUMP_GLOB = f"{SUPABASE_DUMP_PREFIX}*.dump"
 STATE_FILE = "backup-state.json"
 COUNTED_TABLES = (
     "accounts",
@@ -72,9 +76,14 @@ def _backup_url() -> URL | None:
     return _parse_url(settings.backup_database_url, "BACKUP_DATABASE_URL")
 
 
+def _normalise_host(host: str | None) -> str:
+    value = (host or "").lower()
+    return "127.0.0.1" if value in {"localhost", "::1"} else value
+
+
 def _same_database(source: URL, target: URL) -> bool:
     return (
-        (source.host or "").lower() == (target.host or "").lower()
+        _normalise_host(source.host) == _normalise_host(target.host)
         and (source.port or 5432) == (target.port or 5432)
         and (source.database or "") == (target.database or "")
     )
@@ -88,11 +97,7 @@ def _validate_target(target: URL) -> None:
         raise ValidationError("Refusing to restore a backup into a test database.")
     if database in {"template0", "template1"}:
         raise ValidationError("Choose a normal database as the Supabase backup target.")
-    if database == "postgres" and (target.host or "").lower() in {
-        "localhost",
-        "127.0.0.1",
-        "::1",
-    }:
+    if database == "postgres" and _normalise_host(target.host) == "127.0.0.1":
         raise ValidationError(
             "Choose a normal application database as the backup target, not the "
             "local PostgreSQL maintenance database."
@@ -206,19 +211,68 @@ def _write_state(backup_dir: Path, payload: dict[str, Any]) -> None:
     temporary.replace(path)
 
 
-def _dump_files(backup_dir: Path) -> list[Path]:
+def _state_backup_path(backup_dir: Path, state: dict[str, Any] | None) -> Path | None:
+    """Return the dump recorded by the last successful in-app backup.
+
+    The state file, not the newest file in ``backups/``, is the source of truth:
+    a dump only proves that pg_dump ran, not that it was restored into the
+    current Supabase target. Restricting the name to a single path component
+    also keeps a hand-edited state file from pointing outside ``backups/``.
+    """
+    if not state:
+        return None
+    name = state.get("backup_file")
+    if (
+        not isinstance(name, str)
+        or not name
+        or Path(name).name != name
+        or not name.endswith(".dump")
+    ):
+        return None
+    candidate = backup_dir / name
+    return candidate if candidate.is_file() else None
+
+
+def _state_matches_source_and_target(
+    state: dict[str, Any], source: URL, target: URL
+) -> bool:
+    """Reject a backup state that belongs to another database or backup target.
+
+    Older state files may not contain all fields; missing fields are treated as
+    compatible so an upgrade does not unnecessarily invalidate a valid backup.
+    """
+    expected = (
+        ("source_host", source.host or "", True),
+        ("source_database", source.database or "", False),
+        ("target_host", target.host or "", True),
+        ("target_database", target.database or "", False),
+    )
+    for key, current, case_insensitive in expected:
+        recorded = state.get(key)
+        if recorded is None:
+            continue
+        recorded_text = str(recorded)
+        if case_insensitive:
+            if _normalise_host(recorded_text) != _normalise_host(current):
+                return False
+        elif recorded_text != current:
+            return False
+    return True
+
+
+def _supabase_dump_files(backup_dir: Path) -> list[Path]:
+    """List dumps created by the in-app Supabase backup.
+
+    Local file backups use ``postgres-public-*`` and are deliberately excluded
+    so the two retention policies cannot delete each other's history.
+    """
     if not backup_dir.is_dir():
         return []
-    files: dict[Path, None] = {}
-    for pattern in DUMP_GLOBS:
-        for path in backup_dir.glob(pattern):
-            files[path] = None
-    return sorted(files, key=lambda item: item.stat().st_mtime, reverse=True)
-
-
-def _latest_dump(backup_dir: Path) -> Path | None:
-    dumps = _dump_files(backup_dir)
-    return dumps[0] if dumps else None
+    return sorted(
+        backup_dir.glob(SUPABASE_DUMP_GLOB),
+        key=lambda item: item.stat().st_mtime,
+        reverse=True,
+    )
 
 
 def _as_utc(value: datetime | None) -> datetime | None:
@@ -265,7 +319,6 @@ def get_backup_status(db: Session) -> BackupStatus:
     source = _source_url()
     target = _backup_url()
     backup_dir = _resolve_backup_dir()
-    latest = _latest_dump(backup_dir)
     state = _read_state(backup_dir)
     pg_dump = _find_pg_tool("pg_dump")
     pg_restore = _find_pg_tool("pg_restore")
@@ -277,21 +330,23 @@ def get_backup_status(db: Session) -> BackupStatus:
     last_backup_size_bytes: int | None = None
     covered_through: datetime | None = None
 
-    if latest is not None:
-        info = latest.stat()
-        last_backup_at = datetime.fromtimestamp(info.st_mtime, tz=UTC)
-        last_backup_file = latest.name
+    state_dump = _state_backup_path(backup_dir, state)
+    if (
+        state is not None
+        and state_dump is not None
+        and target is not None
+        and _state_matches_source_and_target(state, source, target)
+    ):
+        info = state_dump.stat()
+        last_backup_file = state_dump.name
         last_backup_size_bytes = info.st_size
-        covered_through = last_backup_at
-
-        if state and state.get("backup_file") == latest.name:
-            state_backup_at = _parse_datetime(state.get("backup_at"))
-            if state_backup_at:
-                last_backup_at = state_backup_at
-            covered_through = _parse_datetime(state.get("covered_through")) or covered_through
+        last_backup_at = _parse_datetime(state.get("backup_at")) or datetime.fromtimestamp(
+            info.st_mtime, tz=UTC
+        )
+        covered_through = _parse_datetime(state.get("covered_through")) or last_backup_at
 
     last_change_at = _latest_change(db)
-    if latest is None:
+    if last_backup_file is None:
         backup_needed = True
     elif last_change_at is not None and (
         covered_through is None or last_change_at > covered_through
@@ -319,8 +374,8 @@ def get_backup_status(db: Session) -> BackupStatus:
         )
     elif running:
         message = "A Supabase backup is currently running."
-    elif latest is None:
-        message = "No Supabase backup has been created yet."
+    elif last_backup_file is None:
+        message = "No Supabase backup has been created for this target yet."
     elif backup_needed:
         message = "Changes have been made since the last Supabase backup."
     else:
@@ -379,10 +434,10 @@ def create_backup(db: Session) -> BackupResult:
         backup_dir.mkdir(parents=True, exist_ok=True)
         covered_through = _latest_change(db)
         timestamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
-        final = backup_dir / f"{DUMP_PREFIX}{timestamp}.dump"
+        final = backup_dir / f"{SUPABASE_DUMP_PREFIX}{timestamp}.dump"
         counter = 1
         while final.exists():
-            final = backup_dir / f"{DUMP_PREFIX}{timestamp}-{counter}.dump"
+            final = backup_dir / f"{SUPABASE_DUMP_PREFIX}{timestamp}-{counter}.dump"
             counter += 1
         temporary = final.with_name(f"{final.name}.part")
 
@@ -412,10 +467,14 @@ def create_backup(db: Session) -> BackupResult:
             target,
             timeout=600,
         )
+
+        # Verify before publishing the dump/state. If verification fails, the
+        # request is reported as failed and no state file claims a backup that
+        # could not be read back from the target.
+        counts = _count_rows(target)
         temporary.replace(final)
 
         completed_at = datetime.now(UTC)
-        counts = _count_rows(target)
         _write_state(
             backup_dir,
             {
@@ -430,7 +489,7 @@ def create_backup(db: Session) -> BackupResult:
             },
         )
 
-        old_dumps = _dump_files(backup_dir)[settings.backup_keep :]
+        old_dumps = _supabase_dump_files(backup_dir)[settings.backup_keep :]
         for old_dump in old_dumps:
             old_dump.unlink(missing_ok=True)
 
