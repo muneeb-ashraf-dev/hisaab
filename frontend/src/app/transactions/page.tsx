@@ -77,6 +77,7 @@ function deletedRow(transaction: Transaction): LedgerEntry {
     notes: transaction.notes,
     related_transaction_id: transaction.related_transaction_id,
     created_at: transaction.created_at,
+    expense_type: transaction.expense_type,
   };
 }
 
@@ -89,6 +90,7 @@ export default function TransactionsPage() {
   const [type, setType] = useState("");
   const [accountId, setAccountId] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  const [expenseType, setExpenseType] = useState("");
   const [sort, setSort] = useState<SortKey>("date-desc");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -129,11 +131,12 @@ export default function TransactionsPage() {
       account_id: accountId || undefined,
       category_id: categoryId || undefined,
       transaction_type: (type as TransactionType) || undefined,
+      expense_type: expenseType || undefined,
       search: debouncedSearch || undefined,
       sort_by: sortConfig.sortBy,
       sort_dir: sortConfig.sortDir,
     })}`;
-  }, [range, deletedMode, page, pageSize, accountId, categoryId, type, debouncedSearch, sortConfig]);
+  }, [range, deletedMode, page, pageSize, accountId, categoryId, expenseType, type, debouncedSearch, sortConfig]);
 
   const ledger = useApi<Page<LedgerEntry>>(ledgerPath);
   const transactions = useApi<Page<Transaction>>(deletedMode ? ledgerPath : null);
@@ -156,6 +159,7 @@ export default function TransactionsPage() {
     setType("");
     setAccountId("");
     setCategoryId("");
+    setExpenseType("");
     setSort("date-desc");
     setPage(1);
   };
@@ -320,6 +324,22 @@ export default function TransactionsPage() {
               placeholder="All categories"
             />
           </Field>
+          <Field label="Expense type">
+            <NativeSelect
+              value={expenseType}
+              onChange={(value) => {
+                setExpenseType(value);
+                setPage(1);
+              }}
+              options={[
+                { value: "need", label: "Need" },
+                { value: "want", label: "Want" },
+                { value: "unclassified", label: "Unclassified" },
+              ]}
+              placeholder="All expense types"
+              disabled={deletedMode}
+            />
+          </Field>
           <Field label="Sort">
             <NativeSelect
               value={sort}
@@ -401,6 +421,17 @@ export default function TransactionsPage() {
                           <span className="inline-flex items-center gap-1.5">
                             <span className="size-2 rounded-full" style={{ background: row.category_color ?? "#94A3B8" }} />
                             <span className="text-muted-foreground">{row.category_name ?? "Uncategorized"}</span>
+                            {row.transaction_type === "expense" ? (
+                              <Pill className={
+                                row.expense_type === "need"
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300"
+                                  : row.expense_type === "want"
+                                    ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300"
+                                    : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+                              }>
+                                {row.expense_type === "need" ? "Need" : row.expense_type === "want" ? "Want" : "Unclassified"}
+                              </Pill>
+                            ) : null}
                           </span>
                         )}
                       </td>

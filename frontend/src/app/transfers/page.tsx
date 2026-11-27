@@ -93,7 +93,7 @@ export default function TransfersPage() {
       <PageHeader
         eyebrow="Money"
         title="Transfers"
-        description="Move money between salary-M, salary-A and savings. Each transfer is atomic: one side cannot post without the other, and the combined balance never changes."
+        description="Move money between your accounts. Each transfer is atomic: one side cannot post without the other, and the combined balance never changes."
         actions={
           <>
             {range ? <DateRangePicker value={range} onChange={(next) => { setRange(next); setPage(1); }} anchor={anchor} compact /> : null}

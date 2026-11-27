@@ -43,6 +43,7 @@ const schema = z
       "adjustment_increase",
       "adjustment_decrease",
     ]),
+    expense_type: z.enum(["need", "want", "unclassified"]),
     amount: z
       .string()
       .min(1, "Enter an amount")
@@ -86,6 +87,7 @@ function defaultsFor(transaction?: Transaction | null): FormValues {
   return {
     transaction_date: transaction?.transaction_date ?? todayISO(),
     transaction_type: transaction?.transaction_type ?? "expense",
+    expense_type: transaction?.expense_type ?? "unclassified",
     amount: transaction?.amount ?? "",
     account_id: transaction?.account_id ?? "",
     category_id: transaction?.category_id ?? "",
@@ -138,6 +140,7 @@ export function TransactionFormDialog({
     form.reset({
       ...defaultsFor(transaction),
       transaction_type: transaction?.transaction_type ?? defaultType,
+      expense_type: transaction?.expense_type ?? "unclassified",
       related_transaction_id: transaction?.related_transaction_id ?? defaultRelatedId ?? "",
       account_id: transaction?.account_id ?? defaultAccountId ?? accounts[0]?.id ?? "",
     });
@@ -178,6 +181,7 @@ export function TransactionFormDialog({
     const payload: Record<string, unknown> = {
       transaction_date: values.transaction_date,
       transaction_type: values.transaction_type,
+      ...(values.transaction_type === "expense" ? { expense_type: values.expense_type } : {}),
       amount: values.amount,
       account_id: values.account_id,
       description: values.description,
@@ -294,6 +298,26 @@ export function TransactionFormDialog({
                     label: category.name,
                   }))}
                   placeholder="Choose category"
+                />
+              </Field>
+            ) : null}
+
+            {transactionType === "expense" ? (
+              <Field
+                label="Expense type"
+                required
+                htmlFor="txn-expense-type"
+                hint="Choose Need or Want. Leave Unclassified if you are unsure."
+              >
+                <NativeSelect
+                  id="txn-expense-type"
+                  value={form.watch("expense_type")}
+                  onChange={(value) => form.setValue("expense_type", value as FormValues["expense_type"])}
+                  options={[
+                    { value: "need", label: "Need" },
+                    { value: "want", label: "Want" },
+                    { value: "unclassified", label: "Unclassified" },
+                  ]}
                 />
               </Field>
             ) : null}

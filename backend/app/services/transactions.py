@@ -10,8 +10,16 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.models.account import Account
 from app.models.category import Category
+from app.models.classification import TransactionClassification
 from app.models.committee import Committee
-from app.models.enums import AuditAction, CategoryType, LedgerEntryKind, TransactionType
+from app.models.enums import (
+    AuditAction,
+    CategoryType,
+    ClassificationSource,
+    ExpenseType,
+    LedgerEntryKind,
+    TransactionType,
+)
 from app.models.transaction import Transaction
 from app.schemas.transaction import (
     TransactionCreate,
@@ -90,6 +98,11 @@ def serialize_transaction(txn: Transaction, refunded: Decimal | None = None) -> 
         deleted_at=txn.deleted_at,
         refunded_amount=refunded if txn.transaction_type == TransactionType.EXPENSE else None,
         net_amount=net_amount,
+        expense_type=(
+            txn.expense_classification.expense_type
+            if txn.transaction_type == TransactionType.EXPENSE and txn.expense_classification
+            else None
+        ),
     )
 
 
@@ -106,6 +119,7 @@ def create_transaction(
     _validate_references(db, payload)
     _validate_refund(db, payload)
     data = payload.model_dump()
+    expense_type = data.pop("expense_type", None)
     data["amount"] = _money(data["amount"])
     data["description"] = data["description"].strip()
     if data["transaction_type"] == TransactionType.REFUND and data["category_id"] is None:
@@ -115,6 +129,11 @@ def create_transaction(
     txn = Transaction(**data, source=source)
     db.add(txn)
     db.flush()
+    if expense_type is not None:
+        txn.expense_classification = TransactionClassification(
+            expense_type=expense_type,
+            source=ClassificationSource.MANUALLY_SELECTED,
+        )
     record_audit(
         db,
         entity_type="transaction",
@@ -145,14 +164,22 @@ def update_transaction(
     db: Session, transaction_id: uuid.UUID, payload: TransactionUpdate
 ) -> Transaction:
     txn = get_transaction(db, transaction_id)
+    if txn.source == "debt":
+        raise ConflictError("Debt account movements must be managed from the debts module.")
     if txn.deleted_at is not None:
         raise ConflictError("Deleted transactions cannot be edited. Restore it first.")
     updates = payload.model_dump(exclude_unset=True)
-    if not updates:
+    classification_present = "expense_type" in updates
+    expense_type = updates.pop("expense_type", None)
+    if classification_present and expense_type is None:
+        expense_type = ExpenseType.UNCLASSIFIED
+    if not updates and not classification_present:
         return txn
 
     merged = {key: getattr(txn, key) for key in EDITABLE_FIELDS}
     merged.update(updates)
+    if classification_present and merged["transaction_type"] != TransactionType.EXPENSE:
+        raise ValidationError("Only expense transactions can have an expense type.")
     if "amount" in merged:
         merged["amount"] = _money(merged["amount"])
     if merged.get("description"):
@@ -191,9 +218,9 @@ def update_transaction(
     before = {key: getattr(txn, key) for key in updates}
     for key, value in updates.items():
         setattr(txn, key, value)
-    txn.updated_at = datetime.now(UTC)
     changes = diff_changes(before, {key: getattr(txn, key) for key in updates})
     if changes:
+        txn.updated_at = datetime.now(UTC)
         record_audit(
             db,
             entity_type="transaction",
@@ -201,6 +228,31 @@ def update_transaction(
             action=AuditAction.UPDATE,
             summary=f"Updated {txn.transaction_type.value} transaction",
             changes=changes,
+        )
+    if merged["transaction_type"] != TransactionType.EXPENSE:
+        txn.expense_classification = None
+    elif classification_present:
+        classification = txn.expense_classification
+        if classification is None:
+            classification = TransactionClassification(
+                transaction_id=txn.id,
+                expense_type=expense_type,
+                source=ClassificationSource.MANUALLY_SELECTED,
+            )
+            db.add(classification)
+            txn.expense_classification = classification
+        else:
+            classification.expense_type = expense_type
+            classification.source = ClassificationSource.MANUALLY_SELECTED
+            classification.confidence = None
+            classification.updated_at = datetime.now(UTC)
+        record_audit(
+            db,
+            entity_type="transaction_classification",
+            entity_id=txn.id,
+            action=AuditAction.UPDATE,
+            summary=f"Set expense type to {expense_type.value}",
+            changes={"expense_type": expense_type.value, "source": "manually_selected"},
         )
     db.commit()
     db.refresh(txn)
@@ -327,6 +379,8 @@ def _active_refund_total(
 
 def delete_transaction(db: Session, transaction_id: uuid.UUID, *, reason: str) -> None:
     txn = get_transaction(db, transaction_id)
+    if txn.source == "debt":
+        raise ConflictError("Debt account movements must be managed from the debts module.")
     if txn.deleted_at is not None:
         raise ConflictError("Transaction is already deleted.")
     if txn.transaction_type == TransactionType.EXPENSE:

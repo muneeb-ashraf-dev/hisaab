@@ -331,7 +331,7 @@ function AccountsTab({ baselineDate }: { baselineDate?: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <StatCard
           label="Combined balance"
           value={formatMoney(total)}
@@ -344,13 +344,6 @@ function AccountsTab({ baselineDate }: { baselineDate?: string }) {
           icon={BadgeCheck}
           tone="positive"
           hint={`${accounts.length - active.length} inactive`}
-        />
-        <StatCard
-          label="Baseline date"
-          value={baselineDate ? formatDate(baselineDate, "d MMM yyyy") : "—"}
-          icon={History}
-          tone="gold"
-          hint="Opening balances start here"
         />
       </div>
 
@@ -471,7 +464,7 @@ function AccountsTab({ baselineDate }: { baselineDate?: string }) {
           </DialogHeader>
           <form onSubmit={submit} className="space-y-3">
             <Field label="Name" required htmlFor="account-name" error={form.formState.errors.name?.message}>
-              <Input id="account-name" placeholder="e.g. salary-M" {...form.register("name")} />
+              <Input id="account-name" placeholder="e.g. Main bank account" {...form.register("name")} />
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Type" htmlFor="account-type">
@@ -908,8 +901,8 @@ function BaselineTab() {
     return (
       <EmptyState
         icon={History}
-        title="No baseline configured"
-        description="Opening balances can be added in the Accounts tab. A baseline is optional and is only needed to preserve a historical starting snapshot."
+        title="Opening position is handled by account balances"
+        description="The initial system position is used internally. Each reporting period opens with the balance carried forward from earlier transactions and transfers; no monthly reset or manual snapshot is needed."
       />
     );
   }

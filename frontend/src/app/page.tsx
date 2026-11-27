@@ -21,6 +21,7 @@ import {
 import { CashflowChart, CategoryDonut } from "@/components/charts";
 import { DateRangePicker } from "@/components/date-range-picker";
 import { TransactionFormDialog } from "@/components/transaction-form-dialog";
+import { DashboardFinanceModules } from "@/components/dashboard-finance-modules";
 import { Button } from "@/components/ui/button";
 import {
   DefinitionNote,
@@ -103,21 +104,23 @@ export default function DashboardPage() {
       ) : (
         <>
           <section className="grid gap-4 lg:grid-cols-12">
-            <div className="surface relative overflow-hidden bg-sidebar p-5 text-sidebar-foreground lg:col-span-5">
+            <div className="relative overflow-hidden rounded-2xl border border-sidebar-border/80 bg-sidebar p-5 text-sidebar-foreground shadow-[0_1px_2px_rgba(20,40,34,0.04),0_12px_32px_-24px_rgba(20,40,34,0.25)] lg:col-span-5">
               <div className="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full bg-sidebar-primary/10 blur-2xl" />
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-sidebar-foreground/55">
+                <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-sidebar-foreground/75">
                   Total balance
                 </p>
-                <span className="rounded-full border border-sidebar-border/80 bg-sidebar-accent/40 px-2 py-0.5 text-[10px] text-sidebar-foreground/60">
+                <span className="rounded-full border border-sidebar-border/80 bg-sidebar-accent/70 px-2 py-0.5 text-[10px] text-sidebar-foreground/85">
                   {formatDate(data.as_of, "d MMM yyyy")}
                 </span>
               </div>
-              <p className="money mt-4 text-[34px] font-semibold leading-none tracking-tight sm:text-[40px]">
+              <p className="money mt-4 text-[34px] font-semibold leading-none tracking-tight text-sidebar-foreground sm:text-[40px]">
                 {formatMoney(data.total_balance)}
               </p>
-              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-sidebar-foreground/55">
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-sidebar-foreground/75">
                 <span>{data.accounts.length} accounts</span>
+                <span className="size-1 rounded-full bg-sidebar-foreground/30" />
+                <span>Period opening {formatMoney(data.period_opening_balance, { decimals: false })}</span>
                 <span className="size-1 rounded-full bg-sidebar-foreground/30" />
                 <span>Projected {formatMoney(data.projected_balance, { decimals: false })}</span>
               </div>
@@ -130,10 +133,10 @@ export default function DashboardPage() {
                       <span className="flex size-7 items-center justify-center rounded-lg bg-sidebar-accent/60 text-sidebar-foreground/70">
                         <Icon className="size-3.5" />
                       </span>
-                      <span className="min-w-0 flex-1 truncate text-xs text-sidebar-foreground/75">
+                      <span className="min-w-0 flex-1 truncate text-xs text-sidebar-foreground/90">
                         {account.name}
                       </span>
-                      <span className="money text-xs font-medium">
+                      <span className="money text-xs font-semibold text-sidebar-foreground">
                         {formatMoney(account.current_balance, { decimals: false })}
                       </span>
                     </div>
@@ -141,7 +144,7 @@ export default function DashboardPage() {
                 })}
               </div>
 
-              <div className="mt-5 flex items-center gap-2 border-t border-sidebar-border/60 pt-3 text-[11px] text-sidebar-foreground/55">
+              <div className="mt-5 flex items-center gap-2 border-t border-sidebar-border/70 pt-3 text-[11px] text-sidebar-foreground/75">
                 <Sparkles className="size-3.5 text-sidebar-primary" />
                 Savings account holds {formatMoney(data.savings_balance, { decimals: false })} of the total.
               </div>
@@ -453,6 +456,8 @@ export default function DashboardPage() {
               )}
             </div>
           </section>
+
+          <DashboardFinanceModules range={range} />
 
           <DefinitionNote>
             <strong className="font-medium text-foreground">How to read this page:</strong> net

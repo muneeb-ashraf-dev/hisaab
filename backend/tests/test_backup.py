@@ -12,12 +12,22 @@ from app.core.config import settings
 from app.core.exceptions import ValidationError
 from app.models.audit import AuditLog
 from app.models.enums import AuditAction
-from app.services.backup import _supabase_dump_files, _validate_target
+from app.services.backup import COUNTED_TABLES, _supabase_dump_files, _validate_target
 from tests.helpers import API
 
 BACKUP_TEST_URL = (
     "postgresql+psycopg://postgres:postgres123@127.0.0.1:5432/personal_finance_backup"
 )
+
+
+def test_backup_verification_includes_finance_enhancement_tables() -> None:
+    assert {
+        "transaction_classifications",
+        "goal_withdrawals",
+        "debts",
+        "debt_events",
+        "personal_notes",
+    }.issubset(COUNTED_TABLES)
 
 
 def _write_backup_state(

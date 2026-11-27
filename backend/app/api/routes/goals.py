@@ -11,6 +11,7 @@ from app.schemas.goal import (
     GoalCreate,
     GoalRead,
     GoalUpdate,
+    WithdrawalCreate,
 )
 from app.services import goals as goal_service
 
@@ -55,3 +56,17 @@ def delete_contribution(
     db: DbSession, goal_id: uuid.UUID, contribution_id: uuid.UUID
 ) -> GoalRead:
     return goal_service.delete_contribution(db, goal_id, contribution_id)
+
+
+@router.post("/{goal_id}/withdrawals", response_model=GoalRead)
+def add_withdrawal(
+    db: DbSession, goal_id: uuid.UUID, payload: WithdrawalCreate
+) -> GoalRead:
+    return goal_service.add_withdrawal(db, goal_id, payload)
+
+
+@router.delete("/{goal_id}/withdrawals/{withdrawal_id}", response_model=GoalRead)
+def delete_withdrawal(
+    db: DbSession, goal_id: uuid.UUID, withdrawal_id: uuid.UUID
+) -> GoalRead:
+    return goal_service.delete_withdrawal(db, goal_id, withdrawal_id)

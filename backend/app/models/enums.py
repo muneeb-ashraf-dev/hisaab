@@ -23,6 +23,29 @@ class TransactionType(str, enum.Enum):
     ADJUSTMENT_DECREASE = "adjustment_decrease"
 
 
+class ExpenseType(str, enum.Enum):
+    NEED = "need"
+    WANT = "want"
+    UNCLASSIFIED = "unclassified"
+
+
+class DebtDirection(str, enum.Enum):
+    BORROWED = "borrowed"
+    LENT = "lent"
+
+
+class DebtEventType(str, enum.Enum):
+    BORROWED = "borrowed"
+    LENT = "lent"
+    REPAYMENT = "repayment"
+    COLLECTION = "collection"
+
+
+class ClassificationSource(str, enum.Enum):
+    USER_APPROVED = "user_approved"
+    MANUALLY_SELECTED = "manually_selected"
+
+
 class GoalStatus(str, enum.Enum):
     ACTIVE = "active"
     COMPLETED = "completed"

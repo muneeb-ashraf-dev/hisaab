@@ -15,12 +15,17 @@ from app.models import (  # noqa: F401  (import registers all models)
     Budget,
     Category,
     Committee,
+    Debt,
+    DebtEvent,
     FinancialGoal,
     GoalContribution,
+    GoalWithdrawal,
     ImportBatch,
+    PersonalNote,
     RecurringOccurrence,
     RecurringTemplate,
     Transaction,
+    TransactionClassification,
     Transfer,
 )
 from app.models.base import Base

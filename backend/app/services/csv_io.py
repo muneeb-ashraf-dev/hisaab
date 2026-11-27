@@ -46,13 +46,13 @@ ALLOWED_IMPORT_TYPES = {
 SAMPLE_CSV = (
     "transaction_date,transaction_type,amount,account,category,description,"
     "merchant_or_payee,payment_method,notes\n"
-    "2026-11-02,income,95000.00,salary-M,Salary,November salary,Employer,"
+    "2026-11-02,income,95000.00,Meezan,Salary,November salary,Employer,"
     "Bank transfer,\n"
-    "2026-11-03,expense,2450.50,salary-M,Food & Groceries,Weekly groceries,"
+    "2026-11-03,expense,2450.50,Meezan,Food & Groceries,Weekly groceries,"
     "Metro Cash & Carry,Debit card,\n"
-    "2026-11-05,expense,12000.00,salary-M,Bills & Utilities,Electricity bill,"
+    "2026-11-05,expense,12000.00,Meezan,Bills & Utilities,Electricity bill,"
     "K-Electric,Online,\n"
-    "2026-11-10,income,15000.00,salary-A,Freelance,Landing page project,Client,,\n"
+    "2026-11-10,income,15000.00,HBL,Freelance,Landing page project,Client,,\n"
 )
 
 MAX_ROWS = 5000

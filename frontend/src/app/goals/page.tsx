@@ -65,8 +65,15 @@ const contributionSchema = z.object({
   note: z.string().optional(),
 });
 
+const withdrawalSchema = z.object({
+  amount: z.string().min(1, "Enter an amount").refine((value) => Number(value) > 0, "Amount must be greater than zero"),
+  withdrawal_date: z.string().min(1, "Choose a date"),
+  note: z.string().optional(),
+});
+
 type GoalValues = z.infer<typeof goalSchema>;
 type ContributionValues = z.infer<typeof contributionSchema>;
+type WithdrawalValues = z.infer<typeof withdrawalSchema>;
 
 const STATUS_STYLES: Record<string, string> = {
   active: "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300",
@@ -84,6 +91,7 @@ export default function GoalsPage() {
   const [goalOpen, setGoalOpen] = useState(false);
   const [editing, setEditing] = useState<Goal | null>(null);
   const [contributionFor, setContributionFor] = useState<Goal | null>(null);
+  const [withdrawalFor, setWithdrawalFor] = useState<Goal | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Goal | null>(null);
   const [deleteContribution, setDeleteContribution] = useState<{ goal: Goal; id: string } | null>(null);
 
@@ -94,6 +102,10 @@ export default function GoalsPage() {
   const contributionForm = useForm<ContributionValues>({
     resolver: zodResolver(contributionSchema),
     defaultValues: { amount: "", contribution_date: todayISO(), note: "" },
+  });
+  const withdrawalForm = useForm<WithdrawalValues>({
+    resolver: zodResolver(withdrawalSchema),
+    defaultValues: { amount: "", withdrawal_date: todayISO(), note: "" },
   });
 
   const openCreate = () => {
@@ -165,6 +177,26 @@ export default function GoalsPage() {
     }
   });
 
+  const openWithdrawal = (goal: Goal) => {
+    setWithdrawalFor(goal);
+    withdrawalForm.reset({ amount: "", withdrawal_date: todayISO(), note: "" });
+  };
+
+  const submitWithdrawal = withdrawalForm.handleSubmit(async (values) => {
+    if (!withdrawalFor) return;
+    try {
+      await api(`/goals/${withdrawalFor.id}/withdrawals`, {
+        method: "POST",
+        body: JSON.stringify({ amount: values.amount, withdrawal_date: values.withdrawal_date, note: values.note || null }),
+      });
+      toast.success("Withdrawal recorded", { description: withdrawalFor.name });
+      setWithdrawalFor(null);
+      refresh();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  });
+
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     await api(`/goals/${deleteTarget.id}`, { method: "DELETE" });
@@ -191,8 +223,8 @@ export default function GoalsPage() {
     <div className="space-y-5">
       <PageHeader
         eyebrow="Planning"
-        title="Goals"
-        description="Track what you are saving towards. Contributions are planning records and do not move account balances."
+        title="Savings goals"
+        description="Track goal allocations separately from account transfers. Contributions and withdrawals do not affect income or expense totals."
         actions={
           <Button onClick={openCreate}>
             <Plus className="size-4" /> New goal
@@ -286,9 +318,26 @@ export default function GoalsPage() {
                   </ul>
                 ) : null}
 
-                <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => openContribution(goal)}>
-                  <Plus className="size-3.5" /> Add contribution
-                </Button>
+                {goal.withdrawals.length ? (
+                  <ul className="mt-3 space-y-1.5 border-t border-border/60 pt-2.5">
+                    {goal.withdrawals.slice(0, 2).map((withdrawal) => (
+                      <li key={withdrawal.id} className="flex items-center gap-2 text-[11px]">
+                        <span className="text-muted-foreground">{formatDate(withdrawal.withdrawal_date, "d MMM")}</span>
+                        <span className="min-w-0 flex-1 truncate text-muted-foreground">{withdrawal.note || "Withdrawal"}</span>
+                        <span className="money font-medium text-amber-700">−{formatMoney(withdrawal.amount, { decimals: false })}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <Button size="sm" variant="outline" onClick={() => openContribution(goal)}>
+                    <Plus className="size-3.5" /> Add contribution
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => openWithdrawal(goal)} disabled={toNumber(goal.current_amount) <= 0}>
+                    Record withdrawal
+                  </Button>
+                </div>
               </div>
             );
           })}
@@ -307,8 +356,8 @@ export default function GoalsPage() {
       )}
 
       <DefinitionNote>
-        Goal progress is the sum of contributions divided by the target. Contributions are planning
-        records only; transfer money into savings separately to move the actual balance.
+        Goal progress is contributions minus withdrawals. These allocation records do not move
+        account money. Use Transfers to move actual funds between your existing accounts.
       </DefinitionNote>
 
       <Dialog open={goalOpen} onOpenChange={setGoalOpen}>
@@ -378,6 +427,35 @@ export default function GoalsPage() {
               <Button type="submit" disabled={contributionForm.formState.isSubmitting}>
                 {contributionForm.formState.isSubmitting ? <Loader2 className="size-4 animate-spin" /> : null}
                 Add contribution
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(withdrawalFor)} onOpenChange={(open) => !open && setWithdrawalFor(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Record withdrawal</DialogTitle>
+            <DialogDescription>
+              {withdrawalFor ? `${withdrawalFor.name} · ${formatMoney(withdrawalFor.current_amount ?? 0)} allocated` : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitWithdrawal} className="space-y-3">
+            <Field label="Amount (PKR)" required htmlFor="withdrawal-amount" error={withdrawalForm.formState.errors.amount?.message}>
+              <Input id="withdrawal-amount" type="number" step="0.01" min="0" max={withdrawalFor?.current_amount ?? undefined} {...withdrawalForm.register("amount")} />
+            </Field>
+            <Field label="Date" required htmlFor="withdrawal-date">
+              <Input id="withdrawal-date" type="date" {...withdrawalForm.register("withdrawal_date")} />
+            </Field>
+            <Field label="Note" htmlFor="withdrawal-note">
+              <Input id="withdrawal-note" placeholder="Optional" {...withdrawalForm.register("note")} />
+            </Field>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setWithdrawalFor(null)}>Cancel</Button>
+              <Button type="submit" disabled={withdrawalForm.formState.isSubmitting}>
+                {withdrawalForm.formState.isSubmitting ? <Loader2 className="size-4 animate-spin" /> : null}
+                Record withdrawal
               </Button>
             </DialogFooter>
           </form>

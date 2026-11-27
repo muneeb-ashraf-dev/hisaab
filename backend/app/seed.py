@@ -3,7 +3,7 @@
 Run with:
     uv run python -m app.seed
 
-The command is safe to run repeatedly. It creates the three required accounts,
+The command is safe to run repeatedly. It creates the four required accounts,
 their opening balances, and default categories only when they are missing.
 It never fabricates transactions.
 """
@@ -28,7 +28,7 @@ BASELINE_DATE = date.fromisoformat(settings.baseline_date)
 
 ACCOUNT_SEEDS = [
     {
-        "name": "salary-M",
+        "name": "Meezan",
         "account_type": AccountType.CHECKING,
         "opening_balance": Decimal("27000.00"),
         "original_funds": Decimal("27000.00"),
@@ -36,7 +36,7 @@ ACCOUNT_SEEDS = [
         "notes": "Monthly salary account. Opening balance at fresh start.",
     },
     {
-        "name": "salary-A",
+        "name": "HBL",
         "account_type": AccountType.CHECKING,
         "opening_balance": Decimal("0.00"),
         "original_funds": Decimal("0.00"),
@@ -44,12 +44,20 @@ ACCOUNT_SEEDS = [
         "notes": "Monthly salary account. Opening balance at fresh start.",
     },
     {
-        "name": "savings",
+        "name": "UBL (Savings)",
         "account_type": AccountType.SAVINGS,
         "opening_balance": Decimal("300000.00"),
         "original_funds": Decimal("300000.00"),
         "historical_usage": Decimal("0.00"),
         "notes": "Long-term savings. Opening balance at fresh start.",
+    },
+    {
+        "name": "Physical_Wallet",
+        "account_type": AccountType.CASH,
+        "opening_balance": Decimal("0.00"),
+        "original_funds": Decimal("0.00"),
+        "historical_usage": Decimal("0.00"),
+        "notes": "Cash held physically. Opening balance at fresh start.",
     },
 ]
 

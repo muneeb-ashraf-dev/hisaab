@@ -12,6 +12,7 @@ from app.models.transaction import Transaction
 from app.models.transfer import Transfer
 from app.reports.calculations import (
     ZERO,
+    account_opening_balance,
     category_breakdown,
     money,
     month_end,
@@ -113,11 +114,13 @@ def dashboard_overview(
     balances = aggregate_balances(db)
     total_balance = money(sum((current for current, _ in balances.values()), ZERO))
     projected_balance = money(sum((projected for _, projected in balances.values()), ZERO))
-    opening_total = money(
+    account_rows = list(db.scalars(select(Account)))
+    opening_total = money(sum((Decimal(account.opening_balance) for account in account_rows), ZERO))
+    period_opening_total = money(
         sum(
             (
-                Decimal(value)
-                for value in db.scalars(select(Account.opening_balance))
+                account_opening_balance(account, start_date, db, end_date=end_date)
+                for account in account_rows
             ),
             ZERO,
         )
@@ -183,6 +186,7 @@ def dashboard_overview(
         total_balance=total_balance,
         projected_balance=projected_balance,
         total_opening_balance=opening_total,
+        period_opening_balance=period_opening_total,
         period_income=period.income,
         period_expenses_gross=period.expenses_gross,
         period_refunds=period.refunds,

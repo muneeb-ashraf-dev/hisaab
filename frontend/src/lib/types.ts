@@ -7,6 +7,8 @@ export type TransactionType =
   | "refund"
   | "adjustment_increase"
   | "adjustment_decrease";
+export type ExpenseType = "need" | "want" | "unclassified";
+export type ClassificationConfidence = "high" | "medium" | "low";
 export type CategoryType = "income" | "expense";
 export type ExpenseNature = "fixed" | "variable" | "mixed";
 export type GoalStatus = "active" | "completed" | "paused" | "cancelled";
@@ -98,6 +100,7 @@ export interface Transaction {
   deleted_at: string | null;
   refunded_amount: Money | null;
   net_amount: Money | null;
+  expense_type: ExpenseType | null;
 }
 
 export interface TransactionDetail {
@@ -145,6 +148,49 @@ export interface LedgerEntry {
   notes: string | null;
   related_transaction_id: string | null;
   created_at: string | null;
+  expense_type: ExpenseType | null;
+}
+
+export interface ClassificationSuggestion {
+  transaction_id: string;
+  transaction_date: string;
+  amount: Money;
+  description: string;
+  merchant_or_payee: string | null;
+  account_name: string;
+  category_id: string | null;
+  category_name: string | null;
+  suggested_type: ExpenseType;
+  confidence: ClassificationConfidence;
+}
+
+export interface ClassificationAnalytics {
+  start_date: string | null;
+  end_date: string | null;
+  totals: {
+    need: Money;
+    want: Money;
+    unclassified: Money;
+    total: Money;
+    need_pct: number;
+    want_pct: number;
+    unclassified_pct: number;
+  };
+  monthly: Array<{
+    month: string;
+    label: string;
+    need: Money;
+    want: Money;
+    unclassified: Money;
+  }>;
+  categories: Array<{
+    category_id: string | null;
+    name: string;
+    need: Money;
+    want: Money;
+    unclassified: Money;
+    total: Money;
+  }>;
 }
 
 export interface TrendPoint {
@@ -207,6 +253,7 @@ export interface DashboardOverview {
   total_balance: Money;
   projected_balance: Money;
   total_opening_balance: Money;
+  period_opening_balance: Money;
   period_income: Money;
   period_expenses_gross: Money;
   period_refunds: Money;
@@ -467,6 +514,15 @@ export interface Contribution {
   created_at: string;
 }
 
+export interface GoalWithdrawal {
+  id: string;
+  goal_id: string;
+  amount: Money;
+  withdrawal_date: string;
+  note: string | null;
+  created_at: string;
+}
+
 export interface Goal {
   id: string;
   name: string;
@@ -480,6 +536,63 @@ export interface Goal {
   created_at: string;
   updated_at: string;
   contributions: Contribution[];
+  withdrawals: GoalWithdrawal[];
+}
+
+export interface DebtEvent {
+  id: string;
+  event_type: "borrowed" | "lent" | "repayment" | "collection";
+  amount: Money;
+  event_date: string;
+  account_id: string;
+  account_name: string | null;
+  transaction_id: string;
+  description: string;
+  reference: string | null;
+  created_at: string;
+}
+
+export interface Debt {
+  id: string;
+  title: string;
+  direction: "borrowed" | "lent";
+  person_name: string;
+  original_amount: Money;
+  outstanding_amount: Money;
+  start_date: string;
+  due_date: string | null;
+  description: string | null;
+  status: "active" | "partially_paid" | "paid" | "overdue";
+  repaid_amount: Money;
+  collected_amount: Money;
+  events: DebtEvent[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DebtDashboard {
+  total_borrowed: Money;
+  outstanding_debt: Money;
+  total_lent: Money;
+  outstanding_receivables: Money;
+  total_repaid: Money;
+  total_collected: Money;
+  upcoming_due: Debt[];
+  overdue: Debt[];
+  debts: Debt[];
+}
+
+export interface PersonalNote {
+  id: string;
+  title: string;
+  content: string;
+  label: string | null;
+  transaction_id: string | null;
+  transaction_description: string | null;
+  debt_id: string | null;
+  debt_title: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface CommitteeScheduleItem {

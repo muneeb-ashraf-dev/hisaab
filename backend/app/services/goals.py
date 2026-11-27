@@ -9,13 +9,15 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import NotFoundError, ValidationError
 from app.models.enums import AuditAction, GoalStatus
-from app.models.goal import FinancialGoal, GoalContribution
+from app.models.goal import FinancialGoal, GoalContribution, GoalWithdrawal
 from app.schemas.goal import (
     ContributionCreate,
     ContributionRead,
     GoalCreate,
     GoalRead,
     GoalUpdate,
+    WithdrawalCreate,
+    WithdrawalRead,
 )
 from app.services.audit import diff_changes, record_audit
 
@@ -35,7 +37,14 @@ def _contribution_total(db: Session, goal_id: uuid.UUID) -> Decimal:
             GoalContribution.goal_id == goal_id
         )
     )
-    return Decimal(total or 0).quantize(Decimal("0.01"))
+    withdrawals = db.scalar(
+        select(func.coalesce(func.sum(GoalWithdrawal.amount), ZERO)).where(
+            GoalWithdrawal.goal_id == goal_id
+        )
+    )
+    return Decimal(total or 0).quantize(Decimal("0.01")) - Decimal(withdrawals or 0).quantize(
+        Decimal("0.01")
+    )
 
 
 def serialize_goal(db: Session, goal: FinancialGoal) -> GoalRead:
@@ -62,6 +71,12 @@ def serialize_goal(db: Session, goal: FinancialGoal) -> GoalRead:
             ContributionRead.model_validate(contribution)
             for contribution in sorted(
                 goal.contributions, key=lambda item: item.contribution_date, reverse=True
+            )
+        ],
+        withdrawals=[
+            WithdrawalRead.model_validate(withdrawal)
+            for withdrawal in sorted(
+                goal.withdrawals, key=lambda item: item.withdrawal_date, reverse=True
             )
         ],
     )
@@ -168,6 +183,57 @@ def delete_contribution(db: Session, goal_id: uuid.UUID, contribution_id: uuid.U
         action=AuditAction.UPDATE,
         summary=f"Removed contribution from goal {goal.name}",
         changes={"contribution_id": contribution.id, "amount": contribution.amount},
+    )
+    db.commit()
+    db.refresh(goal)
+    return serialize_goal(db, goal)
+
+
+def add_withdrawal(db: Session, goal_id: uuid.UUID, payload: WithdrawalCreate) -> GoalRead:
+    goal = db.scalar(select(FinancialGoal).where(FinancialGoal.id == goal_id).with_for_update())
+    if goal is None:
+        raise NotFoundError("Financial goal not found.")
+    if goal.status == GoalStatus.CANCELLED:
+        raise ValidationError("Cannot withdraw from a cancelled goal.")
+    current = _contribution_total(db, goal.id)
+    if payload.amount > current:
+        raise ValidationError(f"Withdrawal exceeds the saved amount ({current}).")
+    withdrawal = GoalWithdrawal(goal_id=goal.id, **payload.model_dump())
+    db.add(withdrawal)
+    db.flush()
+    total = _contribution_total(db, goal.id)
+    if goal.status == GoalStatus.COMPLETED and total < goal.target_amount:
+        goal.status = GoalStatus.ACTIVE
+    record_audit(
+        db,
+        entity_type="financial_goal",
+        entity_id=goal.id,
+        action=AuditAction.UPDATE,
+        summary=f"Withdrew {withdrawal.amount} from goal {goal.name}",
+        changes={"withdrawal_id": withdrawal.id, "amount": withdrawal.amount},
+    )
+    db.commit()
+    db.refresh(goal)
+    return serialize_goal(db, goal)
+
+
+def delete_withdrawal(db: Session, goal_id: uuid.UUID, withdrawal_id: uuid.UUID) -> GoalRead:
+    goal = get_goal(db, goal_id)
+    withdrawal = db.get(GoalWithdrawal, withdrawal_id)
+    if withdrawal is None or withdrawal.goal_id != goal.id:
+        raise NotFoundError("Withdrawal not found.")
+    db.delete(withdrawal)
+    db.flush()
+    total = _contribution_total(db, goal.id)
+    if total >= goal.target_amount and goal.status == GoalStatus.ACTIVE:
+        goal.status = GoalStatus.COMPLETED
+    record_audit(
+        db,
+        entity_type="financial_goal",
+        entity_id=goal.id,
+        action=AuditAction.UPDATE,
+        summary=f"Removed withdrawal from goal {goal.name}",
+        changes={"withdrawal_id": withdrawal.id, "amount": withdrawal.amount},
     )
     db.commit()
     db.refresh(goal)

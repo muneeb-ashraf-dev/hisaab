@@ -8,6 +8,9 @@ import {
   ArrowLeftRight,
   CalendarClock,
   ChartColumn,
+  Tags,
+  PiggyBank,
+  NotebookPen,
   CircleDot,
   HandCoins,
   LayoutDashboard,
@@ -32,6 +35,9 @@ const ICONS = {
   ArrowLeftRight,
   Repeat2,
   ChartColumn,
+  Tags,
+  PiggyBank,
+  NotebookPen,
   Target,
   Trophy,
   CalendarClock,
@@ -121,14 +127,6 @@ function SidebarFooter() {
         />
         {data?.database_connected ? "Database connected" : error ? "API unreachable" : "Connecting…"}
       </div>
-      <div className="mt-2 flex items-baseline justify-between gap-2">
-        <span className="text-[10px] uppercase tracking-[0.16em] text-sidebar-foreground/40">
-          Baseline
-        </span>
-        <span className="text-[11px] font-medium text-sidebar-foreground/80">
-          {data?.baseline_date ? formatDate(data.baseline_date, "d MMM yyyy") : "—"}
-        </span>
-      </div>
     </div>
   );
 }
@@ -166,7 +164,7 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
         <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
           <span className="font-medium text-foreground">Hisaab</span>
           <span className="text-border">/</span>
-          <span>Muneeb's workspace</span>
+          <span>Muneeb&apos;s workspace</span>
         </div>
       </div>
       <div className="flex items-center gap-3">

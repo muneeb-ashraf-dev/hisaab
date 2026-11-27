@@ -136,22 +136,21 @@ function CategoryTable({
 
 function ReconciliationStrip({
   opening,
-  baseline,
+  baselineEffect,
   netCashFlow,
   adjustments,
   closing,
   difference,
 }: {
   opening: string;
-  baseline: string;
+  baselineEffect: string;
   netCashFlow: string;
   adjustments: string;
   closing: string;
   difference?: string;
 }) {
   const parts = [
-    { label: "Opening", value: formatMoney(opening) },
-    { label: "Baseline", value: formatMoney(baseline) },
+    { label: "Period opening", value: formatMoney(toNumber(opening) + toNumber(baselineEffect)) },
     { label: "Net cash flow", value: formatMoney(netCashFlow) },
     { label: "Adjustments", value: formatMoney(adjustments) },
     { label: "Closing", value: formatMoney(closing) },
@@ -163,7 +162,7 @@ function ReconciliationStrip({
           <Scale className="size-4 text-muted-foreground" />
           <div>
             <p className="text-xs font-medium">Reconciliation</p>
-            <p className="text-[10px] text-muted-foreground">Opening + baseline + net flow + adjustments = closing</p>
+            <p className="text-[10px] text-muted-foreground">Period opening + net flow + adjustments = period closing</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -319,7 +318,7 @@ export default function ReportsPage() {
 
               <ReconciliationStrip
                 opening={monthly.data.opening_balance}
-                baseline={monthly.data.baseline_effect}
+                baselineEffect={monthly.data.baseline_effect}
                 netCashFlow={monthly.data.net_cash_flow}
                 adjustments={monthly.data.adjustments_net}
                 closing={monthly.data.closing_balance}

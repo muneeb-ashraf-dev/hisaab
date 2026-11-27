@@ -1,6 +1,6 @@
 # Hisaab — Personal Finance & Expense Intelligence
 
-A single-user personal finance workspace for three PKR accounts. It tracks income,
+A single-user personal finance workspace for four PKR accounts. It tracks income,
 expenses, refunds, adjustments, internal transfers, budgets, savings goals and
 recurring payments, then turns them into monthly, annual, category and account
 reports.
@@ -64,9 +64,10 @@ The ledger starts from a clean position with no historical usage:
 
 | Account | Original funds | Historical usage | Opening balance |
 | --- | ---: | ---: | ---: |
-| `salary-M` | 27,000.00 | 0.00 | 27,000.00 |
-| `salary-A` | 0.00 | 0.00 | 0.00 |
-| `savings` | 300,000.00 | 0.00 | 300,000.00 |
+| `Meezan` | 27,000.00 | 0.00 | 27,000.00 |
+| `HBL` | 0.00 | 0.00 | 0.00 |
+| `UBL (Savings)` | 300,000.00 | 0.00 | 300,000.00 |
+| `Physical_Wallet` | 0.00 | 0.00 | 0.00 |
 | **Total** | **327,000.00** | **0.00** | **327,000.00** |
 
 The baseline date defaults to the day the seed runs (today unless
@@ -74,10 +75,15 @@ The baseline date defaults to the day the seed runs (today unless
 always opens on the current month; the baseline date does not lock the reporting
 period.
 
+The baseline is the one-time starting position for the system. For a period
+after that date, the opening balance is calculated from the original account
+opening balances plus all earlier ledger movements. Each new month therefore
+opens at the previous month's closing balance; monthly opening balances are
+derived from the ledger and are not stored as separate snapshots.
+
 The Settings → Baseline editor still enforces `original funds = historical usage
-+ opening balance` for every account. Opening balances appear only in baseline
-context and never in monthly income, expense, category or account activity
-reports.
++ opening balance` for every account. The initial position is never counted as
+income or expense; reports include it in the period opening balance when needed.
 
 ---
 
@@ -367,10 +373,10 @@ Sample:
 
 ```csv
 transaction_date,transaction_type,amount,account,category,description,merchant_or_payee,payment_method,notes
-2026-11-02,income,95000.00,salary-M,Salary,November salary,Employer,Bank transfer,
-2026-11-03,expense,2450.50,salary-M,Food & Groceries,Weekly groceries,Metro,Debit card,
-2026-11-05,expense,12000.00,salary-M,Bills & Utilities,Electricity bill,K-Electric,Online,
-2026-11-10,income,15000.00,salary-A,Freelance,Landing page project,Client,,
+2026-11-02,income,95000.00,Meezan,Salary,November salary,Employer,Bank transfer,
+2026-11-03,expense,2450.50,Meezan,Food & Groceries,Weekly groceries,Metro,Debit card,
+2026-11-05,expense,12000.00,Meezan,Bills & Utilities,Electricity bill,K-Electric,Online,
+2026-11-10,income,15000.00,HBL,Freelance,Landing page project,Client,,
 ```
 
 Download the canonical template from the Import & Export page or

@@ -25,11 +25,12 @@ export function DateRangePicker({
     const anchorDate = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
     const prev = new Date(anchorDate.getFullYear(), anchorDate.getMonth() - 1, 1);
     const threeMonths = new Date(anchorDate.getFullYear(), anchorDate.getMonth() - 2, 1);
+    const sixMonths = new Date(anchorDate.getFullYear(), anchorDate.getMonth() - 5, 1);
     const twelveMonths = new Date(anchorDate.getFullYear(), anchorDate.getMonth() - 11, 1);
     return [
       {
         value: "tracking",
-        label: "Tracking month",
+        label: "Current month",
         range: { start: monthStartISO(anchorDate), end: monthEndISO(anchorDate) },
       },
       {
@@ -43,14 +44,22 @@ export function DateRangePicker({
         range: { start: monthStartISO(threeMonths), end: monthEndISO(anchorDate) },
       },
       {
+        value: "last-6",
+        label: "Last 6 months",
+        range: { start: monthStartISO(sixMonths), end: monthEndISO(anchorDate) },
+      },
+      {
         value: "last-12",
         label: "Last 12 months",
         range: { start: monthStartISO(twelveMonths), end: monthEndISO(anchorDate) },
       },
       {
-        value: "ytd",
-        label: "Year to date",
-        range: { start: toISODate(new Date(anchorDate.getFullYear(), 0, 1)), end: monthEndISO(anchorDate) },
+        value: "current-year",
+        label: "Current year",
+        range: {
+          start: toISODate(new Date(anchorDate.getFullYear(), 0, 1)),
+          end: toISODate(new Date(anchorDate.getFullYear(), 11, 31)),
+        },
       },
     ];
   }, [anchor]);

@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.models.enums import LedgerEntryKind, TransactionType
+from app.models.enums import ExpenseType, LedgerEntryKind, TransactionType
 from app.schemas.common import Money, ORMModel, PositiveMoney
 
 
@@ -23,6 +23,7 @@ class TransactionBase(BaseModel):
     notes: str | None = None
     related_transaction_id: uuid.UUID | None = None
     idempotency_key: str | None = Field(default=None, max_length=120)
+    expense_type: ExpenseType | None = None
 
     @model_validator(mode="after")
     def validate_type_fields(self) -> TransactionBase:
@@ -47,6 +48,8 @@ class TransactionBase(BaseModel):
             and self.transaction_type != TransactionType.EXPENSE
         ):
             raise ValueError("only expenses may be linked to a committee")
+        if self.expense_type is not None and self.transaction_type != TransactionType.EXPENSE:
+            raise ValueError("expense_type can only be set for expenses")
         return self
 
     @model_validator(mode="after")
@@ -75,6 +78,7 @@ class TransactionUpdate(BaseModel):
     payment_method: str | None = Field(default=None, max_length=60)
     notes: str | None = None
     related_transaction_id: uuid.UUID | None = None
+    expense_type: ExpenseType | None = None
 
 
 class TransactionRead(ORMModel):
@@ -100,6 +104,7 @@ class TransactionRead(ORMModel):
     deleted_at: datetime | None = None
     refunded_amount: Money | None = None
     net_amount: Money | None = None
+    expense_type: ExpenseType | None = None
 
 
 class TransactionDetail(BaseModel):
@@ -183,3 +188,4 @@ class LedgerEntry(BaseModel):
     notes: str | None = None
     related_transaction_id: uuid.UUID | None = None
     created_at: datetime | None = None
+    expense_type: ExpenseType | None = None

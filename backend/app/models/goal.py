@@ -45,6 +45,9 @@ class FinancialGoal(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     contributions: Mapped[list[GoalContribution]] = relationship(
         back_populates="goal", cascade="all, delete-orphan", lazy="selectin"
     )
+    withdrawals: Mapped[list[GoalWithdrawal]] = relationship(
+        back_populates="goal", cascade="all, delete-orphan", lazy="selectin"
+    )
 
 
 class GoalContribution(Base, UUIDPrimaryKeyMixin, TimestampMixin):
@@ -71,3 +74,22 @@ class GoalContribution(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     note: Mapped[str | None] = mapped_column(String(255))
 
     goal: Mapped[FinancialGoal] = relationship(back_populates="contributions")
+
+
+class GoalWithdrawal(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Money removed from a goal allocation; it is not an expense."""
+
+    __tablename__ = "goal_withdrawals"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="amount_positive"),
+        Index("ix_goal_withdrawals_date", "withdrawal_date"),
+    )
+
+    goal_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("financial_goals.id", ondelete="CASCADE"), nullable=False
+    )
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    withdrawal_date: Mapped[date] = mapped_column(Date, nullable=False)
+    note: Mapped[str | None] = mapped_column(String(255))
+
+    goal: Mapped[FinancialGoal] = relationship(back_populates="withdrawals")

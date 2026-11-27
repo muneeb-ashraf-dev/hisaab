@@ -52,6 +52,21 @@ class ContributionRead(ORMModel):
     created_at: datetime
 
 
+class WithdrawalCreate(BaseModel):
+    amount: PositiveMoney
+    withdrawal_date: date
+    note: str | None = Field(default=None, max_length=255)
+
+
+class WithdrawalRead(ORMModel):
+    id: uuid.UUID
+    goal_id: uuid.UUID
+    amount: Money
+    withdrawal_date: date
+    note: str | None
+    created_at: datetime
+
+
 class GoalRead(ORMModel):
     id: uuid.UUID
     name: str
@@ -65,3 +80,4 @@ class GoalRead(ORMModel):
     created_at: datetime
     updated_at: datetime
     contributions: list[ContributionRead] = []
+    withdrawals: list[WithdrawalRead] = []

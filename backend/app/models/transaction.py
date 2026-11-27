@@ -19,6 +19,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, enum_column
+from app.models.classification import TransactionClassification
 from app.models.enums import TransactionType
 
 
@@ -103,6 +104,9 @@ class Transaction(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     account: Mapped[Account] = relationship(lazy="joined")  # noqa: F821
     category: Mapped[Category | None] = relationship(lazy="joined")  # noqa: F821
     committee: Mapped[Committee | None] = relationship(lazy="joined")  # noqa: F821
+    expense_classification: Mapped[TransactionClassification | None] = relationship(
+        back_populates="transaction", cascade="all, delete-orphan", uselist=False, lazy="joined"
+    )
     related_transaction: Mapped[Transaction | None] = relationship(
         remote_side="Transaction.id", back_populates="refunds"
     )

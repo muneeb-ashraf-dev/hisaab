@@ -46,6 +46,7 @@ class DashboardOverview(BaseModel):
     total_balance: Money
     projected_balance: Money
     total_opening_balance: Money
+    period_opening_balance: Money
     period_income: Money
     period_expenses_gross: Money
     period_refunds: Money

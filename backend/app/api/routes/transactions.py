@@ -8,7 +8,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import DbSession, PageDep, optional_range
-from app.models.enums import TransactionType
+from app.models.enums import ExpenseType, TransactionType
 from app.schemas.common import Message, Page, PageMeta
 from app.schemas.transaction import (
     LedgerEntry,
@@ -115,6 +115,7 @@ def get_ledger(
     account_id: uuid.UUID | None = None,
     category_id: uuid.UUID | None = None,
     transaction_type: TransactionType | None = None,
+    expense_type: ExpenseType | None = None,
     search: str | None = Query(default=None, max_length=120),
     amount_min: Decimal | None = Query(default=None, ge=0),
     amount_max: Decimal | None = Query(default=None, ge=0),
@@ -131,6 +132,7 @@ def get_ledger(
         account_id=account_id,
         category_id=category_id,
         transaction_type=transaction_type,
+        expense_type=expense_type,
         search=search,
         amount_min=amount_min,
         amount_max=amount_max,
